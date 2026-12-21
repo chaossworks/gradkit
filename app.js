@@ -5,7 +5,7 @@
   const STORAGE_KEY = 'gradkit.workspace.v1';
   const THEME_KEY = 'gradkit.theme.v1';
   document.documentElement.dataset.theme = localStorage.getItem(THEME_KEY) || 'dark';
-  const defaultWorkspace = { profile: { name: 'chaossworks', mode: 'local' }, document: { title: 'Untitled notes', content: '' }, snippets: [], recent: [], semesterGrades: [] };
+  const defaultWorkspace = { profile: null, document: { title: 'Untitled notes', content: '' }, snippets: [], recent: [], semesterGrades: [] };
   let workspace = loadWorkspace();
   let cloudClient = null;
   let cloudUser = null;
@@ -33,7 +33,11 @@
   function loadWorkspace() {
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      return stored && typeof stored === 'object' ? { ...defaultWorkspace, ...stored, profile: stored.profile || { ...defaultWorkspace.profile } } : structuredClone(defaultWorkspace);
+      if (!stored || typeof stored !== 'object') return structuredClone(defaultWorkspace);
+      const merged = { ...defaultWorkspace, ...stored };
+      // Remove the old site-owner name that was mistakenly seeded as every visitor's profile.
+      if (['chaosworks', 'chaossworks'].includes((merged.profile?.name || '').trim().toLowerCase())) merged.profile = null;
+      return merged;
     } catch (_) { return structuredClone(defaultWorkspace); }
   }
 
@@ -209,8 +213,13 @@
   });
   renderThemeToggle();
   $('topAccount').addEventListener('click', openAccountModal);
-  document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', () => $('accountModal').classList.add('hidden')));
-  $('accountModal').addEventListener('click', (event) => { if (event.target === $('accountModal')) $('accountModal').classList.add('hidden'); });
+  document.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', () => {
+    if (!workspace.profile) { $('authMessage').textContent = 'Choose a name to start your local workspace.'; return; }
+    $('accountModal').classList.add('hidden');
+  }));
+  $('accountModal').addEventListener('click', (event) => {
+    if (event.target === $('accountModal') && workspace.profile) $('accountModal').classList.add('hidden');
+  });
   $('continueLocal').addEventListener('click', () => {
     const name = $('localName').value.trim();
     if (!name) { $('authMessage').textContent = 'Add your name to continue.'; return; }
